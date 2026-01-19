@@ -35,7 +35,7 @@ if [ ! -f "$TFVARS_FILE" ]; then
     echo "Creating $TFVARS_FILE..."
     cat > "$TFVARS_FILE" << EOF
 environment = "${ENVIRONMENT}"
-location    = "eastus"
+location    = "westeurope"
 base_name   = "amds"
 image_tag   = "latest"
 EOF
