@@ -1,0 +1,275 @@
+# Azure DevOps CD Pipeline
+# Deploys to Azure Container Apps
+
+trigger: none  # Triggered by CI pipeline or manually
+
+pr: none
+
+resources:
+  pipelines:
+    - pipeline: ci
+      source: 'boilerplate-ci'  # Name of your CI pipeline
+      trigger:
+        branches:
+          include:
+            - main
+
+variables:
+  - group: boilerplate-vars
+  - name: azureSubscription
+    value: 'Azure-Service-Connection'  # Your Azure service connection name
+  - name: resourceGroupBase
+    value: 'rg-amds'
+  - name: containerRegistry
+    value: 'amdscr'  # Your ACR name
+  - name: appNameBase
+    value: 'ca-amds'
+  - name: environmentNameBase
+    value: 'cae-amds'
+
+stages:
+  # ============================================
+  # Stage 1: Deploy to Development
+  # ============================================
+  - stage: DeployDev
+    displayName: 'Deploy to Development'
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+    variables:
+      - group: amds-dev-vars
+    jobs:
+      - deployment: DeployBackendDev
+        displayName: 'Deploy Backend to Dev'
+        pool:
+          vmImage: 'ubuntu-latest'
+        environment: 'development'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: 'Deploy Backend Container App'
+                  inputs:
+                    azureSubscription: '$(azureSubscription)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      az containerapp update \
+                        --name $(appNameBase)-dev-backend \
+                        --resource-group $(resourceGroupBase)-dev \
+                        --image $(containerRegistry).azurecr.io/amds-backend:$(Build.BuildId) \
+                        --set-env-vars \
+                          ENVIRONMENT=development \
+                          DATABASE_URL="$(DATABASE_URL)" \
+                          SECRET_KEY="$(SECRET_KEY)" \
+                          ALLOWED_ORIGINS="$(ALLOWED_ORIGINS)" \
+                          LOG_LEVEL=DEBUG \
+                          LOG_FORMAT=json
+
+      - deployment: DeployFrontendDev
+        displayName: 'Deploy Frontend to Dev'
+        dependsOn: DeployBackendDev
+        pool:
+          vmImage: 'ubuntu-latest'
+        environment: 'development'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: 'Deploy Frontend Container App'
+                  inputs:
+                    azureSubscription: '$(azureSubscription)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      az containerapp update \
+                        --name $(appNameBase)-dev-frontend \
+                        --resource-group $(resourceGroupBase)-dev \
+                        --image $(containerRegistry).azurecr.io/amds-frontend:$(Build.BuildId)
+
+  # ============================================
+  # Stage 2: Deploy to Staging
+  # ============================================
+  - stage: DeployStaging
+    displayName: 'Deploy to Staging'
+    dependsOn: DeployDev
+    condition: succeeded()
+    variables:
+      - group: amds-staging-vars
+    jobs:
+      - deployment: DeployBackendStaging
+        displayName: 'Deploy Backend to Staging'
+        pool:
+          vmImage: 'ubuntu-latest'
+        environment: 'staging'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: 'Deploy Backend Container App'
+                  inputs:
+                    azureSubscription: '$(azureSubscription)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      az containerapp update \
+                        --name $(appNameBase)-staging-backend \
+                        --resource-group $(resourceGroupBase)-staging \
+                        --image $(containerRegistry).azurecr.io/amds-backend:$(Build.BuildId) \
+                        --set-env-vars \
+                          ENVIRONMENT=staging \
+                          DATABASE_URL="$(DATABASE_URL)" \
+                          SECRET_KEY="$(SECRET_KEY)" \
+                          ALLOWED_ORIGINS="$(ALLOWED_ORIGINS)" \
+                          LOG_LEVEL=INFO \
+                          LOG_FORMAT=json
+
+      - deployment: DeployFrontendStaging
+        displayName: 'Deploy Frontend to Staging'
+        dependsOn: DeployBackendStaging
+        pool:
+          vmImage: 'ubuntu-latest'
+        environment: 'staging'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: 'Deploy Frontend Container App'
+                  inputs:
+                    azureSubscription: '$(azureSubscription)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      az containerapp update \
+                        --name $(appNameBase)-staging-frontend \
+                        --resource-group $(resourceGroupBase)-staging \
+                        --image $(containerRegistry).azurecr.io/amds-frontend:$(Build.BuildId)
+
+      # Run smoke tests after staging deployment
+      - job: SmokeTests
+        displayName: 'Run Smoke Tests'
+        dependsOn: DeployFrontendStaging
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - script: |
+              # Wait for deployment to stabilize
+              sleep 30
+
+              # Test backend health endpoint
+              BACKEND_URL="https://$(appNameBase)-staging-backend.$(AZURE_CONTAINER_APPS_DOMAIN)"
+              HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_URL/health")
+              if [ "$HTTP_STATUS" != "200" ]; then
+                echo "Backend health check failed with status $HTTP_STATUS"
+                exit 1
+              fi
+              echo "Backend health check passed"
+
+              # Test frontend
+              FRONTEND_URL="https://$(appNameBase)-staging-frontend.$(AZURE_CONTAINER_APPS_DOMAIN)"
+              HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$FRONTEND_URL")
+              if [ "$HTTP_STATUS" != "200" ]; then
+                echo "Frontend health check failed with status $HTTP_STATUS"
+                exit 1
+              fi
+              echo "Frontend health check passed"
+            displayName: 'Run smoke tests'
+
+  # ============================================
+  # Stage 3: Deploy to Production
+  # ============================================
+  - stage: DeployProduction
+    displayName: 'Deploy to Production'
+    dependsOn: DeployStaging
+    condition: succeeded()
+    variables:
+      - group: amds-prod-vars
+    jobs:
+      - deployment: DeployBackendProd
+        displayName: 'Deploy Backend to Production'
+        pool:
+          vmImage: 'ubuntu-latest'
+        environment: 'production'  # Requires approval
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: 'Deploy Backend Container App'
+                  inputs:
+                    azureSubscription: '$(azureSubscription)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      # Deploy with revision suffix for blue-green
+                      REVISION_SUFFIX=$(date +%Y%m%d%H%M%S)
+
+                      az containerapp update \
+                        --name $(appNameBase)-backend \
+                        --resource-group $(resourceGroupBase) \
+                        --image $(containerRegistry).azurecr.io/amds-backend:$(Build.BuildId) \
+                        --revision-suffix $REVISION_SUFFIX \
+                        --set-env-vars \
+                          ENVIRONMENT=production \
+                          DATABASE_URL="$(DATABASE_URL)" \
+                          SECRET_KEY="$(SECRET_KEY)" \
+                          ALLOWED_ORIGINS="$(ALLOWED_ORIGINS)" \
+                          LOG_LEVEL=INFO \
+                          LOG_FORMAT=json \
+                          RATE_LIMIT_PER_MINUTE=100
+
+      - deployment: DeployFrontendProd
+        displayName: 'Deploy Frontend to Production'
+        dependsOn: DeployBackendProd
+        pool:
+          vmImage: 'ubuntu-latest'
+        environment: 'production'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: 'Deploy Frontend Container App'
+                  inputs:
+                    azureSubscription: '$(azureSubscription)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      REVISION_SUFFIX=$(date +%Y%m%d%H%M%S)
+
+                      az containerapp update \
+                        --name $(appNameBase)-frontend \
+                        --resource-group $(resourceGroupBase) \
+                        --image $(containerRegistry).azurecr.io/amds-frontend:$(Build.BuildId) \
+                        --revision-suffix $REVISION_SUFFIX
+
+      # Production smoke tests
+      - job: ProductionSmokeTests
+        displayName: 'Production Smoke Tests'
+        dependsOn: DeployFrontendProd
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - script: |
+              sleep 30
+
+              # Test backend health endpoint
+              BACKEND_URL="https://$(appNameBase)-backend.$(AZURE_CONTAINER_APPS_DOMAIN)"
+              HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BACKEND_URL/health")
+              if [ "$HTTP_STATUS" != "200" ]; then
+                echo "Production backend health check failed with status $HTTP_STATUS"
+                exit 1
+              fi
+              echo "Production backend health check passed"
+
+              # Test frontend
+              FRONTEND_URL="https://$(appNameBase)-frontend.$(AZURE_CONTAINER_APPS_DOMAIN)"
+              HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$FRONTEND_URL")
+              if [ "$HTTP_STATUS" != "200" ]; then
+                echo "Production frontend health check failed with status $HTTP_STATUS"
+                exit 1
+              fi
+              echo "Production deployment verified"
+            displayName: 'Verify production deployment'

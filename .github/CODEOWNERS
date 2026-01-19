@@ -1,0 +1,16 @@
+# Default owners for everything in the repo
+*       @your-org/maintainers
+
+# Backend code
+/backend/       @your-org/backend-team
+
+# Frontend code
+/frontend/      @your-org/frontend-team
+
+# DevOps and CI/CD
+/.github/       @your-org/devops-team
+/docker-compose.yml     @your-org/devops-team
+Dockerfile      @your-org/devops-team
+
+# Documentation
+*.md    @your-org/docs-team

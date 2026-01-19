@@ -1,0 +1,20 @@
+# Terraform Variables Example
+# Copy this file to terraform.tfvars and update values
+
+# Environment: dev, staging, or prod
+environment = "dev"
+
+# Azure region
+location = "eastus"
+
+# Base name for resources (will be used as prefix)
+base_name = "amds"
+
+# Container image tag (default: latest)
+image_tag = "latest"
+
+# PostgreSQL password (optional - will be auto-generated if not provided)
+# postgres_password = "your-secure-password"
+
+# JWT secret key (optional - will be auto-generated if not provided)
+# secret_key = "your-64-character-secret-key"

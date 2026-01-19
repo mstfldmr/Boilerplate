@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+
+# Run lint-staged for staged files
+npx lint-staged
+
+# Run type checking for frontend
+cd frontend && npm run type-check

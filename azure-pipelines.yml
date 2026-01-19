@@ -1,0 +1,314 @@
+# Azure DevOps CI Pipeline
+# Triggers on PR and main/develop branches
+
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+  paths:
+    exclude:
+      - '*.md'
+      - 'docs/*'
+
+pr:
+  branches:
+    include:
+      - main
+      - develop
+
+variables:
+  - group: boilerplate-vars  # Variable group in Azure DevOps
+  - name: pythonVersion
+    value: '3.11'
+  - name: nodeVersion
+    value: '20.x'
+  - name: isMain
+    value: $[eq(variables['Build.SourceBranch'], 'refs/heads/main')]
+
+stages:
+  # ============================================
+  # Stage 1: Build and Test
+  # ============================================
+  - stage: Build
+    displayName: 'Build & Test'
+    jobs:
+      # Backend Jobs
+      - job: BackendLint
+        displayName: 'Backend Lint'
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '$(pythonVersion)'
+            displayName: 'Use Python $(pythonVersion)'
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install ruff
+            displayName: 'Install linting tools'
+            workingDirectory: backend
+
+          - script: ruff check .
+            displayName: 'Run Ruff linter'
+            workingDirectory: backend
+
+          - script: ruff format --check .
+            displayName: 'Check code formatting'
+            workingDirectory: backend
+
+      - job: BackendTest
+        displayName: 'Backend Tests'
+        pool:
+          vmImage: 'ubuntu-latest'
+        services:
+          postgres:
+            image: postgres:16
+            ports:
+              - 5432:5432
+            env:
+              POSTGRES_USER: postgres
+              POSTGRES_PASSWORD: postgres
+              POSTGRES_DB: test_db
+        variables:
+          DATABASE_URL: 'postgresql+asyncpg://postgres:postgres@localhost:5432/test_db'
+          SECRET_KEY: 'test-secret-key-for-ci'
+          ENVIRONMENT: 'testing'
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '$(pythonVersion)'
+            displayName: 'Use Python $(pythonVersion)'
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -r requirements.txt
+            displayName: 'Install dependencies'
+            workingDirectory: backend
+
+          - script: |
+              pytest --cov=app --cov-report=xml --cov-report=term-missing --junitxml=test-results.xml
+            displayName: 'Run tests with coverage'
+            workingDirectory: backend
+
+          - task: PublishTestResults@2
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'backend/test-results.xml'
+              testRunTitle: 'Backend Tests'
+            condition: always()
+
+          - task: PublishCodeCoverageResults@2
+            inputs:
+              summaryFileLocation: 'backend/coverage.xml'
+              pathToSources: 'backend/app'
+            condition: always()
+
+      - job: BackendSecurity
+        displayName: 'Backend Security Scan'
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '$(pythonVersion)'
+            displayName: 'Use Python $(pythonVersion)'
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install bandit safety
+            displayName: 'Install security tools'
+
+          - script: bandit -r app -ll -f json -o bandit-report.json
+            displayName: 'Run Bandit security scan'
+            workingDirectory: backend
+            continueOnError: true
+
+          - task: PublishBuildArtifacts@1
+            inputs:
+              pathToPublish: 'backend/bandit-report.json'
+              artifactName: 'security-reports'
+            condition: always()
+
+      # Frontend Jobs
+      - job: FrontendLint
+        displayName: 'Frontend Lint & Type Check'
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '$(nodeVersion)'
+            displayName: 'Use Node.js $(nodeVersion)'
+
+          - script: npm ci
+            displayName: 'Install dependencies'
+            workingDirectory: frontend
+
+          - script: npm run lint
+            displayName: 'Run ESLint'
+            workingDirectory: frontend
+
+          - script: npm run type-check
+            displayName: 'Run TypeScript check'
+            workingDirectory: frontend
+
+      - job: FrontendTest
+        displayName: 'Frontend Unit Tests'
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '$(nodeVersion)'
+            displayName: 'Use Node.js $(nodeVersion)'
+
+          - script: npm ci
+            displayName: 'Install dependencies'
+            workingDirectory: frontend
+
+          - script: npm run test:coverage
+            displayName: 'Run tests with coverage'
+            workingDirectory: frontend
+
+          - task: PublishTestResults@2
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'frontend/test-results.xml'
+              testRunTitle: 'Frontend Tests'
+            condition: always()
+            continueOnError: true
+
+          - task: PublishCodeCoverageResults@2
+            inputs:
+              summaryFileLocation: 'frontend/coverage/coverage-final.json'
+            condition: always()
+            continueOnError: true
+
+      - job: FrontendBuild
+        displayName: 'Frontend Build'
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '$(nodeVersion)'
+            displayName: 'Use Node.js $(nodeVersion)'
+
+          - script: npm ci
+            displayName: 'Install dependencies'
+            workingDirectory: frontend
+
+          - script: npm run build
+            displayName: 'Build application'
+            workingDirectory: frontend
+            env:
+              NEXT_PUBLIC_API_URL: '$(NEXT_PUBLIC_API_URL)'
+
+  # ============================================
+  # Stage 2: Build Docker Images
+  # ============================================
+  - stage: DockerBuild
+    displayName: 'Build Docker Images'
+    dependsOn: Build
+    condition: succeeded()
+    jobs:
+      - job: BuildBackendImage
+        displayName: 'Build Backend Image'
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: Docker@2
+            displayName: 'Build backend image'
+            inputs:
+              containerRegistry: '$(dockerRegistryServiceConnection)'
+              repository: '$(backendImageRepository)'
+              command: 'build'
+              Dockerfile: 'backend/Dockerfile'
+              buildContext: 'backend'
+              tags: |
+                $(Build.BuildId)
+                $(Build.SourceBranchName)
+                latest
+
+          - task: Docker@2
+            displayName: 'Push backend image'
+            condition: and(succeeded(), eq(variables['isMain'], true))
+            inputs:
+              containerRegistry: '$(dockerRegistryServiceConnection)'
+              repository: '$(backendImageRepository)'
+              command: 'push'
+              tags: |
+                $(Build.BuildId)
+                $(Build.SourceBranchName)
+                latest
+
+      - job: BuildFrontendImage
+        displayName: 'Build Frontend Image'
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: Docker@2
+            displayName: 'Build frontend image'
+            inputs:
+              containerRegistry: '$(dockerRegistryServiceConnection)'
+              repository: '$(frontendImageRepository)'
+              command: 'build'
+              Dockerfile: 'frontend/Dockerfile'
+              buildContext: 'frontend'
+              arguments: '--build-arg NEXT_PUBLIC_API_URL=$(NEXT_PUBLIC_API_URL)'
+              tags: |
+                $(Build.BuildId)
+                $(Build.SourceBranchName)
+                latest
+
+          - task: Docker@2
+            displayName: 'Push frontend image'
+            condition: and(succeeded(), eq(variables['isMain'], true))
+            inputs:
+              containerRegistry: '$(dockerRegistryServiceConnection)'
+              repository: '$(frontendImageRepository)'
+              command: 'push'
+              tags: |
+                $(Build.BuildId)
+                $(Build.SourceBranchName)
+                latest
+
+  # ============================================
+  # Stage 3: E2E Tests (on main branch only)
+  # ============================================
+  - stage: E2ETests
+    displayName: 'E2E Tests'
+    dependsOn: DockerBuild
+    condition: and(succeeded(), eq(variables['isMain'], true))
+    jobs:
+      - job: PlaywrightTests
+        displayName: 'Playwright E2E Tests'
+        pool:
+          vmImage: 'ubuntu-latest'
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '$(nodeVersion)'
+            displayName: 'Use Node.js $(nodeVersion)'
+
+          - script: npm ci
+            displayName: 'Install dependencies'
+            workingDirectory: frontend
+
+          - script: npx playwright install --with-deps
+            displayName: 'Install Playwright browsers'
+            workingDirectory: frontend
+
+          - script: npm run test:e2e
+            displayName: 'Run E2E tests'
+            workingDirectory: frontend
+            env:
+              NEXT_PUBLIC_API_URL: 'http://localhost:8000'
+
+          - task: PublishBuildArtifacts@1
+            inputs:
+              pathToPublish: 'frontend/playwright-report'
+              artifactName: 'playwright-report'
+            condition: failed()
