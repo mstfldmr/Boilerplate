@@ -202,21 +202,34 @@ npm run test:e2e       # Headless
 npm run test:e2e:ui    # Interactive UI
 ```
 
-## Database Migrations
+## Database
+
+### Initialize Database
+
+After starting the services with Docker Compose, run migrations to create the database tables:
 
 ```bash
+# Start services
+docker-compose up -d
+
+# Initialize the database (run migrations)
+docker-compose exec backend alembic upgrade head
+```
+
+### Migrations
+
+```bash
+# With Docker
+docker-compose exec backend alembic revision --autogenerate -m "description"
+docker-compose exec backend alembic upgrade head
+docker-compose exec backend alembic downgrade -1
+docker-compose exec backend alembic history
+
+# Local development
 cd backend
-
-# Create a new migration
 alembic revision --autogenerate -m "description"
-
-# Apply migrations
 alembic upgrade head
-
-# Rollback one migration
 alembic downgrade -1
-
-# View migration history
 alembic history
 ```
 
