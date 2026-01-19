@@ -13,6 +13,10 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.6"
     }
+    null = {
+      source  = "hashicorp/null"
+      version = "~> 3.2"
+    }
   }
 
   # Configure backend for remote state (uncomment and configure for your environment)
@@ -74,6 +78,24 @@ variable "secret_key" {
   type        = string
   sensitive   = true
   default     = null
+}
+
+variable "backend_source_path" {
+  description = "Path to backend source code"
+  type        = string
+  default     = "../backend"
+}
+
+variable "frontend_source_path" {
+  description = "Path to frontend source code"
+  type        = string
+  default     = "../frontend"
+}
+
+variable "skip_image_build" {
+  description = "Skip building and pushing container images (use if images already exist)"
+  type        = bool
+  default     = false
 }
 
 # Local variables
@@ -216,6 +238,69 @@ locals {
   acr_login_server = var.environment == "dev" ? azurerm_container_registry.main[0].login_server : data.azurerm_container_registry.existing[0].login_server
   acr_admin_username = var.environment == "dev" ? azurerm_container_registry.main[0].admin_username : data.azurerm_container_registry.existing[0].admin_username
   acr_admin_password = var.environment == "dev" ? azurerm_container_registry.main[0].admin_password : data.azurerm_container_registry.existing[0].admin_password
+  acr_name = var.environment == "dev" ? azurerm_container_registry.main[0].name : data.azurerm_container_registry.existing[0].name
+}
+
+# Build and push container images to ACR
+# This ensures images exist before Container Apps are created
+resource "null_resource" "build_backend_image" {
+  count = var.skip_image_build ? 0 : 1
+
+  triggers = {
+    # Rebuild when source files change (using a hash of key files)
+    dockerfile_hash = filemd5("${var.backend_source_path}/Dockerfile")
+    requirements_hash = filemd5("${var.backend_source_path}/requirements.txt")
+    image_tag = var.image_tag
+    acr_name = local.acr_name
+  }
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      echo "Building and pushing backend image to ACR..."
+      az acr build \
+        --registry ${local.acr_name} \
+        --image amds-backend:${var.image_tag} \
+        --file ${var.backend_source_path}/Dockerfile \
+        ${var.backend_source_path}
+    EOT
+  }
+
+  depends_on = [
+    azurerm_container_registry.main,
+    data.azurerm_container_registry.existing
+  ]
+}
+
+resource "null_resource" "build_frontend_image" {
+  count = var.skip_image_build ? 0 : 1
+
+  triggers = {
+    # Rebuild when source files change (using a hash of key files)
+    dockerfile_hash = filemd5("${var.frontend_source_path}/Dockerfile")
+    package_hash = filemd5("${var.frontend_source_path}/package.json")
+    image_tag = var.image_tag
+    acr_name = local.acr_name
+    # Include backend URL so frontend is rebuilt when backend environment changes
+    backend_url = "https://ca-${local.resource_prefix}-backend.${azurerm_container_app_environment.main.default_domain}"
+  }
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      echo "Building and pushing frontend image to ACR..."
+      az acr build \
+        --registry ${local.acr_name} \
+        --image amds-frontend:${var.image_tag} \
+        --build-arg NEXT_PUBLIC_API_URL=https://ca-${local.resource_prefix}-backend.${azurerm_container_app_environment.main.default_domain} \
+        --file ${var.frontend_source_path}/Dockerfile \
+        ${var.frontend_source_path}
+    EOT
+  }
+
+  depends_on = [
+    azurerm_container_registry.main,
+    data.azurerm_container_registry.existing,
+    azurerm_container_app_environment.main
+  ]
 }
 
 # Backend Container App
@@ -225,6 +310,9 @@ resource "azurerm_container_app" "backend" {
   resource_group_name          = azurerm_resource_group.main.name
   revision_mode                = "Multiple"
   tags                         = local.common_tags
+
+  # Wait for images to be built and pushed before creating the Container App
+  depends_on = [null_resource.build_backend_image]
 
   secret {
     name  = "acr-password"
@@ -333,7 +421,8 @@ resource "azurerm_container_app" "frontend" {
   revision_mode                = "Multiple"
   tags                         = local.common_tags
 
-  depends_on = [azurerm_container_app.backend]
+  # Wait for images to be built and backend to be ready
+  depends_on = [azurerm_container_app.backend, null_resource.build_frontend_image]
 
   secret {
     name  = "acr-password"

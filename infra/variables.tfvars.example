@@ -18,3 +18,13 @@ image_tag = "latest"
 
 # JWT secret key (optional - will be auto-generated if not provided)
 # secret_key = "your-64-character-secret-key"
+
+# Path to backend source code (default: ../backend)
+# backend_source_path = "../backend"
+
+# Path to frontend source code (default: ../frontend)
+# frontend_source_path = "../frontend"
+
+# Skip building container images (default: false)
+# Set to true if images already exist in the registry
+# skip_image_build = false
