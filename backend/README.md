@@ -170,6 +170,70 @@ app.include_router(my_router.router)
 
 Use the interactive API documentation at http://localhost:8000/api/docs to test endpoints directly in your browser.
 
+## Database Migrations
+
+This project uses [Alembic](https://alembic.sqlalchemy.org/) for database migrations with async PostgreSQL support.
+
+### Running Migrations (Azure)
+
+Use the migration script in the `infra/` directory:
+
+```bash
+# Apply all pending migrations
+./infra/migrate.sh dev upgrade
+
+# Show current migration revision
+./infra/migrate.sh dev current
+
+# Show migration history
+./infra/migrate.sh dev history
+
+# Revert last migration
+./infra/migrate.sh dev downgrade -1
+
+# Create a new migration
+./infra/migrate.sh dev revision "add new table"
+```
+
+The script automatically:
+- Retrieves database credentials from Terraform state
+- Adds your IP to the Azure PostgreSQL firewall
+- Runs the specified Alembic command
+
+### Running Migrations (Local/Docker)
+
+For local development with Docker:
+
+```bash
+# Start the database
+docker-compose up -d postgres
+
+# Run migrations
+cd backend
+source .venv/bin/activate
+export PYTHONPATH=$(pwd)
+export DATABASE_URL="postgresql+asyncpg://postgres:postgres@localhost:5432/knowledge_db"
+alembic upgrade head
+```
+
+### Creating New Migrations
+
+When you modify SQLAlchemy models, create a new migration:
+
+```bash
+# Auto-generate migration from model changes
+alembic revision --autogenerate -m "description of changes"
+
+# Or create an empty migration
+alembic revision -m "description of changes"
+```
+
+### Migration Files
+
+Migration files are stored in `alembic/versions/`. Each migration has:
+- `upgrade()` - Apply the migration
+- `downgrade()` - Revert the migration
+
 ## Production Deployment
 
 1. Set `ENVIRONMENT=production` in `.env`
