@@ -5,7 +5,7 @@
 environment = "dev"
 
 # Azure region
-location = "eastus"
+location = "westeurope"
 
 # Base name for resources (will be used as prefix)
 base_name = "amds"
