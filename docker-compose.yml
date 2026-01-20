@@ -3,7 +3,7 @@ version: '3.8'
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: amds-postgres
+    container_name: boilerplate-postgres
     ports:
       - "5432:5432"
     environment:
@@ -18,14 +18,14 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - amds-network
+      - boilerplate-network
     restart: unless-stopped
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: amds-backend
+    container_name: boilerplate-backend
     ports:
       - "8000:8000"
     environment:
@@ -47,14 +47,14 @@ services:
       retries: 3
       start_period: 40s
     networks:
-      - amds-network
+      - boilerplate-network
     restart: unless-stopped
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: amds-frontend
+    container_name: boilerplate-frontend
     ports:
       - "3000:3000"
     environment:
@@ -65,11 +65,11 @@ services:
       backend:
         condition: service_healthy
     networks:
-      - amds-network
+      - boilerplate-network
     restart: unless-stopped
 
 networks:
-  amds-network:
+  boilerplate-network:
     driver: bridge
 
 volumes:

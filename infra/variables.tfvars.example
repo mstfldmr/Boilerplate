@@ -8,7 +8,7 @@ environment = "dev"
 location = "westeurope"
 
 # Base name for resources (will be used as prefix)
-base_name = "amds"
+base_name = "boilerplate"
 
 # Container image tag (default: latest)
 image_tag = "latest"

@@ -19,13 +19,13 @@ variables:
   - name: azureSubscription
     value: 'Azure-Service-Connection'  # Your Azure service connection name
   - name: resourceGroupBase
-    value: 'rg-amds'
+    value: 'rg-boilerplate'
   - name: containerRegistry
-    value: 'amdscr'  # Your ACR name
+    value: 'boilerplatecr'  # Your ACR name
   - name: appNameBase
-    value: 'ca-amds'
+    value: 'ca-boilerplate'
   - name: environmentNameBase
-    value: 'cae-amds'
+    value: 'cae-boilerplate'
 
 stages:
   # ============================================
@@ -35,7 +35,7 @@ stages:
     displayName: 'Deploy to Development'
     condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
     variables:
-      - group: amds-dev-vars
+      - group: boilerplate-dev-vars
     jobs:
       - deployment: DeployBackendDev
         displayName: 'Deploy Backend to Dev'
@@ -56,7 +56,7 @@ stages:
                       az containerapp update \
                         --name $(appNameBase)-dev-backend \
                         --resource-group $(resourceGroupBase)-dev \
-                        --image $(containerRegistry).azurecr.io/amds-backend:$(Build.BuildId) \
+                        --image $(containerRegistry).azurecr.io/boilerplate-backend:$(Build.BuildId) \
                         --set-env-vars \
                           ENVIRONMENT=development \
                           DATABASE_URL="$(DATABASE_URL)" \
@@ -85,7 +85,7 @@ stages:
                       az containerapp update \
                         --name $(appNameBase)-dev-frontend \
                         --resource-group $(resourceGroupBase)-dev \
-                        --image $(containerRegistry).azurecr.io/amds-frontend:$(Build.BuildId)
+                        --image $(containerRegistry).azurecr.io/boilerplate-frontend:$(Build.BuildId)
 
   # ============================================
   # Stage 2: Deploy to Staging
@@ -95,7 +95,7 @@ stages:
     dependsOn: DeployDev
     condition: succeeded()
     variables:
-      - group: amds-staging-vars
+      - group: boilerplate-staging-vars
     jobs:
       - deployment: DeployBackendStaging
         displayName: 'Deploy Backend to Staging'
@@ -116,7 +116,7 @@ stages:
                       az containerapp update \
                         --name $(appNameBase)-staging-backend \
                         --resource-group $(resourceGroupBase)-staging \
-                        --image $(containerRegistry).azurecr.io/amds-backend:$(Build.BuildId) \
+                        --image $(containerRegistry).azurecr.io/boilerplate-backend:$(Build.BuildId) \
                         --set-env-vars \
                           ENVIRONMENT=staging \
                           DATABASE_URL="$(DATABASE_URL)" \
@@ -145,7 +145,7 @@ stages:
                       az containerapp update \
                         --name $(appNameBase)-staging-frontend \
                         --resource-group $(resourceGroupBase)-staging \
-                        --image $(containerRegistry).azurecr.io/amds-frontend:$(Build.BuildId)
+                        --image $(containerRegistry).azurecr.io/boilerplate-frontend:$(Build.BuildId)
 
       # Run smoke tests after staging deployment
       - job: SmokeTests
@@ -185,7 +185,7 @@ stages:
     dependsOn: DeployStaging
     condition: succeeded()
     variables:
-      - group: amds-prod-vars
+      - group: boilerplate-prod-vars
     jobs:
       - deployment: DeployBackendProd
         displayName: 'Deploy Backend to Production'
@@ -209,7 +209,7 @@ stages:
                       az containerapp update \
                         --name $(appNameBase)-backend \
                         --resource-group $(resourceGroupBase) \
-                        --image $(containerRegistry).azurecr.io/amds-backend:$(Build.BuildId) \
+                        --image $(containerRegistry).azurecr.io/boilerplate-backend:$(Build.BuildId) \
                         --revision-suffix $REVISION_SUFFIX \
                         --set-env-vars \
                           ENVIRONMENT=production \
@@ -242,7 +242,7 @@ stages:
                       az containerapp update \
                         --name $(appNameBase)-frontend \
                         --resource-group $(resourceGroupBase) \
-                        --image $(containerRegistry).azurecr.io/amds-frontend:$(Build.BuildId) \
+                        --image $(containerRegistry).azurecr.io/boilerplate-frontend:$(Build.BuildId) \
                         --revision-suffix $REVISION_SUFFIX
 
       # Production smoke tests

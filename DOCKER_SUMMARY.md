@@ -80,7 +80,7 @@ boilerplate-backend     latest   491MB    ✓ Built
 ## Services Configuration
 
 ### Frontend Service
-- **Container Name**: amds-frontend
+- **Container Name**: boilerplate-frontend
 - **Port**: 3000
 - **Base Image**: node:20-alpine
 - **User**: nextjs (UID: 1001)
@@ -90,7 +90,7 @@ boilerplate-backend     latest   491MB    ✓ Built
   - NEXT_PUBLIC_ENABLE_HTTPS=false
 
 ### Backend Service
-- **Container Name**: amds-backend
+- **Container Name**: boilerplate-backend
 - **Port**: 8000
 - **Base Image**: python:3.11-slim
 - **User**: appuser (UID: 1000)
@@ -251,7 +251,7 @@ docker-compose --env-file .env up -d
 
 ### View Resource Usage
 ```bash
-docker stats amds-frontend amds-backend
+docker stats boilerplate-frontend boilerplate-backend
 ```
 
 ### Check Logs

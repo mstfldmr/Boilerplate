@@ -80,7 +80,7 @@ if [ ! -f "$TFVARS_FILE" ]; then
     cat > "$TFVARS_FILE" << EOF
 environment = "${ENVIRONMENT}"
 location    = "westeurope"
-base_name   = "amds"
+base_name   = "boilerplate"
 image_tag   = "latest"
 EOF
 fi

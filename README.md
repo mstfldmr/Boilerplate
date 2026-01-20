@@ -320,21 +320,21 @@ cd infra
 
 ```bash
 # Login to ACR
-az acr login --name amdscr
+az acr login --name boilerplatecr
 
 # Build and push images (using ACR build for remote building)
-az acr build --registry amdscr --image amds-backend:latest --file backend/Dockerfile backend/
+az acr build --registry boilerplatecr --image boilerplate-backend:latest --file backend/Dockerfile backend/
 
-az acr build --registry amdscr --image amds-frontend:latest \
-    --build-arg NEXT_PUBLIC_API_URL=https://ca-amds-dev-backend.<your-domain>.azurecontainerapps.io \
+az acr build --registry boilerplatecr --image boilerplate-frontend:latest \
+    --build-arg NEXT_PUBLIC_API_URL=https://ca-boilerplate-dev-backend.<your-domain>.azurecontainerapps.io \
     --file frontend/Dockerfile frontend/
 
 # Update container apps (dev environment example)
-az containerapp update --name ca-amds-dev-backend --resource-group rg-amds-dev \
-    --image amdscr.azurecr.io/amds-backend:latest
+az containerapp update --name ca-boilerplate-dev-backend --resource-group rg-boilerplate-dev \
+    --image boilerplatecr.azurecr.io/boilerplate-backend:latest
 
-az containerapp update --name ca-amds-dev-frontend --resource-group rg-amds-dev \
-    --image amdscr.azurecr.io/amds-frontend:latest
+az containerapp update --name ca-boilerplate-dev-frontend --resource-group rg-boilerplate-dev \
+    --image boilerplatecr.azurecr.io/boilerplate-frontend:latest
 ```
 
 For detailed Azure deployment instructions, see [docs/AZURE_DEPLOYMENT.md](docs/AZURE_DEPLOYMENT.md).

@@ -57,7 +57,7 @@ variable "location" {
 variable "base_name" {
   description = "Base name for resources"
   type        = string
-  default     = "amds"
+  default     = "boilerplate"
 }
 
 variable "image_tag" {
@@ -259,7 +259,7 @@ resource "null_resource" "build_backend_image" {
       echo "Building and pushing backend image to ACR..."
       az acr build \
         --registry ${local.acr_name} \
-        --image amds-backend:${var.image_tag} \
+        --image boilerplate-backend:${var.image_tag} \
         --file ${var.backend_source_path}/Dockerfile \
         ${var.backend_source_path}
     EOT
@@ -289,7 +289,7 @@ resource "null_resource" "build_frontend_image" {
       echo "Building and pushing frontend image to ACR..."
       az acr build \
         --registry ${local.acr_name} \
-        --image amds-frontend:${var.image_tag} \
+        --image boilerplate-frontend:${var.image_tag} \
         --build-arg NEXT_PUBLIC_API_URL=https://ca-${local.resource_prefix}-backend.${azurerm_container_app_environment.main.default_domain} \
         --file ${var.frontend_source_path}/Dockerfile \
         ${var.frontend_source_path}
@@ -352,7 +352,7 @@ resource "azurerm_container_app" "backend" {
 
     container {
       name   = "backend"
-      image  = "${local.acr_login_server}/amds-backend:${var.image_tag}"
+      image  = "${local.acr_login_server}/boilerplate-backend:${var.image_tag}"
       cpu    = local.backend_cpu
       memory = local.backend_memory
 
@@ -452,7 +452,7 @@ resource "azurerm_container_app" "frontend" {
 
     container {
       name   = "frontend"
-      image  = "${local.acr_login_server}/amds-frontend:${var.image_tag}"
+      image  = "${local.acr_login_server}/boilerplate-frontend:${var.image_tag}"
       cpu    = local.frontend_cpu
       memory = local.frontend_memory
 

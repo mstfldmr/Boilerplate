@@ -416,7 +416,7 @@ The Dockerfiles use multi-stage builds for optimization:
 
 ```yaml
 networks:
-  amds-network:
+  boilerplate-network:
     driver: bridge
     ipam:
       config:

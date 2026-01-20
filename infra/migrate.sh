@@ -72,8 +72,8 @@ echo "✓ Database connection details retrieved"
 echo ""
 echo "Configuring firewall access..."
 CURRENT_IP=$(curl -s https://api.ipify.org)
-RESOURCE_GROUP="rg-amds-${ENVIRONMENT}"
-SERVER_NAME="psql-amds-${ENVIRONMENT}"
+RESOURCE_GROUP="rg-boilerplate-${ENVIRONMENT}"
+SERVER_NAME="psql-boilerplate-${ENVIRONMENT}"
 
 # Check if firewall rule exists
 EXISTING_RULE=$(az postgres flexible-server firewall-rule show \
