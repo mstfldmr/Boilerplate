@@ -11,7 +11,7 @@ export default function Header() {
       <div className="container mx-auto px-6 py-4">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-            Boilerplate
+            AMDS AI Boilerplate
           </h1>
           <div className="flex items-center gap-6">
             <nav className="flex gap-6">

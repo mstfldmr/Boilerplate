@@ -15,7 +15,7 @@ export default function Home() {
             <h2 className="text-5xl md:text-6xl font-bold text-slate-900 dark:text-white mb-6">
               Welcome to
               <span className="block text-blue-600 dark:text-blue-400 mt-2">
-                Boilerplate
+                AMDS AI Boilerplate
               </span>
             </h2>
             <p className="text-xl text-slate-600 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed">
